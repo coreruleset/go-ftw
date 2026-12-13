@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.8.0](https://github.com/coreruleset/go-ftw/compare/v2.7.0...v2.8.0) (2026-12-13)
+
+
+### Features
+
+* **quantitative:** add --placement flag for path and header payloads ([#674](https://github.com/coreruleset/go-ftw/issues/674)) ([d2ab082](https://github.com/coreruleset/go-ftw/commit/d2ab0821016fb108bcc2719c0c12f5ee143e5667))
+
+
+### Bug Fixes
+
+* **deps:** update module golang.org/x/net to v0.64.0 [security] ([#699](https://github.com/coreruleset/go-ftw/issues/699)) ([e5d7490](https://github.com/coreruleset/go-ftw/commit/e5d7490888b4ad4207e0a3336dcedca5b6251bdb))
+
 ## [2.7.0](https://github.com/coreruleset/go-ftw/compare/v2.6.2...v2.7.0) (2026-11-23)
 
 
