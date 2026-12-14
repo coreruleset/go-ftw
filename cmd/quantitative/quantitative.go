@@ -5,6 +5,8 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -108,19 +110,23 @@ func runQuantitativeE(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	var outputFile *os.File
+	outputType := normalizeQuantitativeOutputType(wantedOutput)
 	if outputFilename == "" {
-		outputFile = os.Stdout
-	} else {
-		outputFile, err = os.OpenFile(outputFilename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = outputFile.Close() }()
+		return quantitative.RunQuantitativeTests(params, output.NewOutput(outputType, os.Stdout))
 	}
-	out := output.NewOutput(normalizeQuantitativeOutputType(wantedOutput), outputFile)
 
-	return quantitative.RunQuantitativeTests(params, out)
+	// Buffer the report and only replace the output file once the run has
+	// produced one: the file may also be the --baseline, which is read during
+	// the run, and a failed run must not wipe a previous result.
+	var report bytes.Buffer
+	runErr := quantitative.RunQuantitativeTests(params, output.NewOutput(outputType, &report))
+	if runErr != nil && !errors.Is(runErr, quantitative.ErrRegressionsDetected) && !errors.Is(runErr, quantitative.ErrThresholdExceeded) {
+		return runErr
+	}
+	if err := os.WriteFile(outputFilename, report.Bytes(), 0o644); err != nil {
+		return err
+	}
+	return runErr
 }
 
 func normalizeQuantitativeOutputType(wantedOutput string) string {
