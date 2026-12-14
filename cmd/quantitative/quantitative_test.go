@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"strings"
 	"testing"
 
 	"github.com/coreruleset/go-ftw/v2/cmd/internal"
@@ -392,6 +393,25 @@ func (s *quantitativeCmdTestSuite) TestBuildParamsComparisonPaths() {
 			s.Require().Contains(err.Error(), tt.wantErr)
 		})
 	}
+}
+
+func (s *quantitativeCmdTestSuite) TestQuantitativeCommandOverwritesOutputFile() {
+	outputFile := path.Join(s.T().TempDir(), "quantitative.json")
+	// Longer than the JSON result, so leftover bytes would corrupt it.
+	s.Require().NoError(os.WriteFile(outputFile, []byte(strings.Repeat("x", 64*1024)), 0o644))
+
+	s.cmd.SetArgs([]string{
+		"-C", s.tempDir,
+		"-p", "test payload",
+		"-o", "json",
+		"-f", outputFile,
+	})
+	s.Require().NoError(s.cmd.ExecuteContext(context.Background()))
+
+	b, err := os.ReadFile(outputFile)
+	s.Require().NoError(err)
+	var got map[string]any
+	s.Require().NoError(json.Unmarshal(b, &got), "output file must contain only the new result")
 }
 
 func (s *quantitativeCmdTestSuite) TestQuantitativeCommandCompareCRSJSON() {
