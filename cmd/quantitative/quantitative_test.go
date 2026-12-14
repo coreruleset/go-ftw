@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"strings"
 	"testing"
 
 	"github.com/coreruleset/go-ftw/v2/cmd/internal"
@@ -392,6 +393,66 @@ func (s *quantitativeCmdTestSuite) TestBuildParamsComparisonPaths() {
 			s.Require().Contains(err.Error(), tt.wantErr)
 		})
 	}
+}
+
+func (s *quantitativeCmdTestSuite) TestQuantitativeCommandOverwritesOutputFile() {
+	outputFile := path.Join(s.T().TempDir(), "quantitative.json")
+	// Longer than the JSON result, so leftover bytes would corrupt it.
+	s.Require().NoError(os.WriteFile(outputFile, []byte(strings.Repeat("x", 64*1024)), 0o644))
+
+	s.cmd.SetArgs([]string{
+		"-C", s.tempDir,
+		"-p", "test payload",
+		"-o", "json",
+		"-f", outputFile,
+	})
+	s.Require().NoError(s.cmd.ExecuteContext(context.Background()))
+
+	b, err := os.ReadFile(outputFile)
+	s.Require().NoError(err)
+	var got map[string]any
+	s.Require().NoError(json.Unmarshal(b, &got), "output file must contain only the new result")
+}
+
+func (s *quantitativeCmdTestSuite) TestQuantitativeCommandBaselineSameAsOutputFile() {
+	outputFile := path.Join(s.T().TempDir(), "quantitative.json")
+	args := []string{"-C", s.tempDir, "-p", "test payload", "-o", "json", "-f", outputFile}
+
+	s.cmd.SetArgs(args)
+	s.Require().NoError(s.cmd.ExecuteContext(context.Background()))
+
+	s.cmd.SetArgs(append(args, "--baseline", outputFile))
+	s.Require().NoError(s.cmd.ExecuteContext(context.Background()), "baseline must be read before the output file is replaced")
+
+	b, err := os.ReadFile(outputFile)
+	s.Require().NoError(err)
+	var got struct {
+		Baseline map[string]any `json:"baseline"`
+	}
+	s.Require().NoError(json.Unmarshal(b, &got))
+	s.NotNil(got.Baseline, "output file must contain the comparison report")
+}
+
+func (s *quantitativeCmdTestSuite) TestQuantitativeCommandKeepsOutputFileOnError() {
+	dir := s.T().TempDir()
+	outputFile := path.Join(dir, "quantitative.json")
+	previous := []byte(`{"previous":"result"}`)
+	s.Require().NoError(os.WriteFile(outputFile, previous, 0o644))
+	badBaseline := path.Join(dir, "baseline.json")
+	s.Require().NoError(os.WriteFile(badBaseline, []byte("not json"), 0o644))
+
+	s.cmd.SetArgs([]string{
+		"-C", s.tempDir,
+		"-p", "test payload",
+		"-o", "json",
+		"-f", outputFile,
+		"--baseline", badBaseline,
+	})
+	s.Require().Error(s.cmd.ExecuteContext(context.Background()))
+
+	b, err := os.ReadFile(outputFile)
+	s.Require().NoError(err)
+	s.Equal(previous, b, "a failed run must not touch the existing output file")
 }
 
 func (s *quantitativeCmdTestSuite) TestQuantitativeCommandCompareCRSJSON() {
