@@ -5,7 +5,10 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -108,19 +111,26 @@ func runQuantitativeE(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	var outputFile *os.File
+	outputType := normalizeQuantitativeOutputType(wantedOutput)
 	if outputFilename == "" {
-		outputFile = os.Stdout
-	} else {
-		outputFile, err = os.OpenFile(outputFilename, os.O_RDWR|os.O_CREATE, 0o644)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = outputFile.Close() }()
+		return quantitative.RunQuantitativeTests(params, output.NewOutput(outputType, os.Stdout))
 	}
-	out := output.NewOutput(normalizeQuantitativeOutputType(wantedOutput), outputFile)
 
-	return quantitative.RunQuantitativeTests(params, out)
+	// Buffer the report and only replace the output file once the run has
+	// produced one: the file may also be the --baseline, which is read during
+	// the run, and a failed run must not wipe a previous result.
+	var report bytes.Buffer
+	runErr := quantitative.RunQuantitativeTests(params, output.NewOutput(outputType, &report))
+	if runErr != nil && !errors.Is(runErr, quantitative.ErrRegressionsDetected) && !errors.Is(runErr, quantitative.ErrThresholdExceeded) {
+		return runErr
+	}
+	if report.Len() == 0 {
+		return errors.Join(runErr, fmt.Errorf("no report was produced, leaving %s unchanged", outputFilename))
+	}
+	if err := os.WriteFile(outputFilename, report.Bytes(), 0o644); err != nil {
+		return err
+	}
+	return runErr
 }
 
 func normalizeQuantitativeOutputType(wantedOutput string) string {
@@ -212,6 +222,9 @@ func buildParams(cmd *cobra.Command) (quantitative.Params, error) {
 	threshold, err := cmd.Flags().GetFloat64(thresholdFlag)
 	if err != nil {
 		return emptyParams, err
+	}
+	if math.IsNaN(threshold) || math.IsInf(threshold, 0) {
+		return emptyParams, fmt.Errorf("--%s must be a finite number: %v", thresholdFlag, threshold)
 	}
 	if threshold < 0 {
 		return emptyParams, fmt.Errorf("--%s must not be negative: %v", thresholdFlag, threshold)
