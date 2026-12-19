@@ -244,6 +244,16 @@ func (s *quantitativeCmdTestSuite) TestThresholdFlag() {
 			args:    []string{"-C", s.tempDir, "-r", "920100", "-t", "-0.1", "-p", "test payload"},
 			wantErr: "--threshold must not be negative",
 		},
+		{
+			name:    "NaN threshold errors",
+			args:    []string{"-C", s.tempDir, "-r", "920100", "-t", "NaN", "-p", "test payload"},
+			wantErr: "--threshold must be a finite number",
+		},
+		{
+			name:    "infinite threshold errors",
+			args:    []string{"-C", s.tempDir, "-r", "920100", "-t", "+Inf", "-p", "test payload"},
+			wantErr: "--threshold must be a finite number",
+		},
 	}
 
 	for _, tc := range tests {

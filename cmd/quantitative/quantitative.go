@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -123,6 +124,9 @@ func runQuantitativeE(cmd *cobra.Command, _ []string) error {
 	if runErr != nil && !errors.Is(runErr, quantitative.ErrRegressionsDetected) && !errors.Is(runErr, quantitative.ErrThresholdExceeded) {
 		return runErr
 	}
+	if report.Len() == 0 {
+		return errors.Join(runErr, fmt.Errorf("no report was produced, leaving %s unchanged", outputFilename))
+	}
 	if err := os.WriteFile(outputFilename, report.Bytes(), 0o644); err != nil {
 		return err
 	}
@@ -218,6 +222,9 @@ func buildParams(cmd *cobra.Command) (quantitative.Params, error) {
 	threshold, err := cmd.Flags().GetFloat64(thresholdFlag)
 	if err != nil {
 		return emptyParams, err
+	}
+	if math.IsNaN(threshold) || math.IsInf(threshold, 0) {
+		return emptyParams, fmt.Errorf("--%s must be a finite number: %v", thresholdFlag, threshold)
 	}
 	if threshold < 0 {
 		return emptyParams, fmt.Errorf("--%s must not be negative: %v", thresholdFlag, threshold)
