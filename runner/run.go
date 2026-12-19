@@ -97,10 +97,7 @@ func RunTest(runContext *TestRunContext, ftwTest *test.FTWTest) error {
 		}
 		// Iterate over stages
 		for stageIndex, stage := range testCase.Stages {
-			// align the output of subsequent stages under the first one
-			if stageIndex > 0 && !runContext.ShowOnlyFailed {
-				runContext.Output.Printf("\t%s", strings.Repeat(" ", len(runningPrefix)))
-			}
+			runContext.stageResultIndent = stageResultIndent(runContext, stageIndex, runningPrefix)
 			ftwCheck, err := NewCheck(runContext)
 			if err != nil {
 				return err
@@ -359,26 +356,41 @@ func checkTestSanity(stage *schema.Stage) error {
 	return nil
 }
 
+// stageResultIndent returns the padding that aligns a stage result under the
+// result of the first stage, which follows the "running <id>: " prefix. The
+// padding is printed with the result itself, so nothing is left behind when a
+// stage aborts the run. GitHub annotations are one line each, so there is
+// nothing to align there.
+func stageResultIndent(rc *TestRunContext, stageIndex int, runningPrefix string) string {
+	if stageIndex == 0 || rc.ShowOnlyFailed || rc.Output.OutputType == output.GitHub {
+		return ""
+	}
+	return "\t" + strings.Repeat(" ", len(runningPrefix))
+}
+
 func displayResult(testCase *schema.Test, rc *TestRunContext, result TestResult, roundTripTime time.Duration) {
 	// Always reset to notice afterwards so other output is not mislabeled.
 	defer rc.Output.SetSeverity(output.AnnotationNotice)
+	message := func(key string) string {
+		return rc.stageResultIndent + rc.Output.Message(key)
+	}
 	switch result {
 	case Success:
 		if !rc.ShowOnlyFailed {
-			rc.Output.Println(rc.Output.Message("+ passed in %s (RTT %s)"), rc.CurrentStageDuration, roundTripTime)
+			rc.Output.Println(message("+ passed in %s (RTT %s)"), rc.CurrentStageDuration, roundTripTime)
 		}
 	case Failed:
 		rc.Output.SetSeverity(output.AnnotationError)
-		rc.Output.Println(rc.Output.Message("- %s failed in %s (RTT %s)"), testCase.IdString(), rc.CurrentStageDuration, roundTripTime)
+		rc.Output.Println(message("- %s failed in %s (RTT %s)"), testCase.IdString(), rc.CurrentStageDuration, roundTripTime)
 	case Ignored:
 		if !rc.ShowOnlyFailed {
-			rc.Output.Println(rc.Output.Message(":information:test ignored"))
+			rc.Output.Println(message("= test ignored"))
 		}
 	case ForceFail:
-		rc.Output.Println(rc.Output.Message(":information:test forced to fail"))
+		rc.Output.Println(message("= test forced to fail"))
 	case ForcePass:
 		if !rc.ShowOnlyFailed {
-			rc.Output.Println(rc.Output.Message(":information:test forced to pass"))
+			rc.Output.Println(message("= test forced to pass"))
 		}
 	default:
 		// don't print anything if skipped test

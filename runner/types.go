@@ -41,6 +41,9 @@ type TestRunContext struct {
 	// LastStageInput stores the input from the previous stage,
 	// used as base for resolving relative redirects
 	LastStageInput *test.Input
+	// stageResultIndent is printed before the result of the current stage,
+	// see stageResultIndent()
+	stageResultIndent string
 }
 
 func (t *TestRunContext) StartTest() {

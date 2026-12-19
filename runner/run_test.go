@@ -942,3 +942,57 @@ func (s *runTestSuite) TestEncodedRequest_InvalidEncoding() {
 	err = RunStage(s.context, _check, schema.Test{}, stage)
 	s.Error(err, "failed to read request from test specification: illegal base64 data at input byte 4")
 }
+
+func (s *runTestSuite) TestStageResultAlignment() {
+	s.Run("later stage results are aligned under the first", func() {
+		buf := &bytes.Buffer{}
+		res, err := Run(s.runnerConfig, s.ftwTests, output.NewOutput("plain", buf))
+		s.Require().NoError(err)
+		s.Equal(0, res.Stats.TotalFailed())
+
+		prefix := "\trunning " + s.ftwTests[0].Tests[0].IdString() + ": "
+		var stageLines []string
+		for _, line := range strings.Split(buf.String(), "\n") {
+			if strings.Contains(line, "passed in") {
+				stageLines = append(stageLines, line)
+			}
+		}
+		s.Require().Len(stageLines, 2, "output:\n%s", buf.String())
+		s.True(strings.HasPrefix(stageLines[0], prefix), "first stage: %q", stageLines[0])
+		s.True(strings.HasPrefix(stageLines[1], "\t"+strings.Repeat(" ", len(prefix)-1)+"+"), "second stage: %q", stageLines[1])
+	})
+
+	s.Run("github output has no whitespace-only annotations", func() {
+		buf := &bytes.Buffer{}
+		_, err := Run(s.runnerConfig, s.ftwTests, output.NewOutput("github", buf))
+		s.Require().NoError(err)
+
+		for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+			_, msg, found := strings.Cut(strings.TrimPrefix(line, "::"), "::")
+			s.Require().True(found, "not an annotation: %q", line)
+			s.NotEmpty(strings.TrimSpace(msg), "whitespace-only annotation: %q", line)
+		}
+	})
+}
+
+func (s *runTestSuite) TestStageResultAlignmentError() {
+	buf := &bytes.Buffer{}
+	_, err := Run(s.runnerConfig, s.ftwTests, output.NewOutput("plain", buf))
+	s.Require().Error(err, "the second stage cannot connect")
+	s.NotRegexp(`\n[ \t]+$`, buf.String(), "no padding may be left behind when a stage aborts the run")
+}
+
+func (s *runTestSuite) TestDisplayResultOverriddenMessages() {
+	tests := map[TestResult]string{
+		Ignored:   "test ignored",
+		ForceFail: "test forced to fail",
+		ForcePass: "test forced to pass",
+	}
+	testCase := &schema.Test{RuleId: 1, TestId: 1}
+	for result, want := range tests {
+		buf := &bytes.Buffer{}
+		rc := &TestRunContext{Output: output.NewOutput("plain", buf)}
+		displayResult(testCase, rc, result, 0)
+		s.Contains(buf.String(), want)
+	}
+}
