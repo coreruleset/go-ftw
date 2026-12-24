@@ -10,6 +10,7 @@ import (
 	"io"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"slices"
 
@@ -140,8 +141,12 @@ func (ll *FTWLogLines) ContainsAnyId(ids []uint) (bool, []uint, error) {
 	return found, foundAndExpected, nil
 }
 
+// jsonUnescaper undoes the escaping of a WAF message logged as a JSON string, where `[id "942100"]`
+// is written as `[id \"942100\"]`.
+var jsonUnescaper = strings.NewReplacer(`\"`, `"`, `\\`, `\`)
+
 // MatchesRegex returns true if the regular expression pattern matches any of the lines in the log
-// for the current test
+// for the current test, either as written or with JSON-escaped quotes and backslashes unescaped
 func (ll *FTWLogLines) MatchesRegex(pattern string) (bool, error) {
 	lines, err := ll.GetMarkedLines()
 	if err != nil {
@@ -149,12 +154,16 @@ func (ll *FTWLogLines) MatchesRegex(pattern string) (bool, error) {
 	}
 	log.Trace().Msgf("ftw/waflog: got %d lines", len(lines))
 
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return false, fmt.Errorf("ftw/waflog: bad regexp %s", err.Error())
+	}
 	result := false
 	for _, line := range lines {
 		log.Trace().Msgf("ftw/waflog: Matching '%s' in '%s'", pattern, line)
-		found, err := regexp.Match(pattern, line)
-		if err != nil {
-			return false, fmt.Errorf("ftw/waflog: bad regexp %s", err.Error())
+		found := re.Match(line)
+		if !found && bytes.Contains(line, []byte(`\"`)) {
+			found = re.MatchString(jsonUnescaper.Replace(string(line)))
 		}
 		if found {
 			log.Trace().Msgf("ftw/waflog: Found '%s' at '%s'", pattern, line)
