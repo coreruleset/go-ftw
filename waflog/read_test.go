@@ -708,3 +708,24 @@ func (s *readTestSuite) TestReadGetMarkedLinesFailsWithoutMarker() {
 		})
 	}
 }
+
+func (s *readTestSuite) TestFTWLogLines_MatchesRegexInJSONString() {
+	ll := &FTWLogLines{
+		markedLinesInitialized: true,
+		markedLines: [][]byte{
+			[]byte(`{"msg":"Coraza: Warning. [id \"920273\"] [data \"ARGS_NAMES:{\\\"foo\\\"}\"]"}`),
+		},
+	}
+	for pattern, want := range map[string]bool{
+		`\[id "920273"\]`:                     true,
+		`\[id \\"920273\\"\]`:                 true, // written for the escaped line
+		`\[data "ARGS_NAMES:\{\\"foo\\"\}"\]`: true, // as in the plain log
+		`\[id "920274"\]`:                     false,
+	} {
+		s.Run(pattern, func() {
+			got, err := ll.MatchesRegex(pattern)
+			s.Require().NoError(err)
+			s.Equal(want, got)
+		})
+	}
+}

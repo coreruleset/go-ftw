@@ -173,7 +173,7 @@ The output section supports these validation fields:
 - **log**: Object containing log validation fields:
   - **expect_ids**: Array of rule IDs expected to trigger
   - **no_expect_ids**: Array of rule IDs that should NOT trigger
-  - **match_regex**: Regular expression expected to match log content
+  - **match_regex**: Regular expression expected to match log content. A message logged as a JSON string (`[id \"942100\"]`) is also matched unescaped; the same applies to `no_match_regex`
   - **no_match_regex**: Regular expression that should NOT match log content
 - **expect_error**: Boolean, whether an error is expected (no response from WAF)
 - **retry_once**: Retry the test once if it fails (useful for phase 5 race conditions)
